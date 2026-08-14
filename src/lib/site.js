@@ -3,7 +3,7 @@
  * Everything that needs an absolute URL derives from SITE_URL.
  */
 
-const rawUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://imagelab.app";
+const rawUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://imagelabs.vercel.app";
 
 export const SITE_URL = rawUrl.replace(/\/+$/, "");
 
