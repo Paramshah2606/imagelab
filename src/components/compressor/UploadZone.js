@@ -7,34 +7,41 @@ import { MIME_LABELS, firstImageFrom } from "@/lib/utils/files";
  * The whole zone is a <label> bound to a visually-hidden file input, so it is
  * keyboard reachable and works with Enter/Space without custom key handling.
  */
-export default function UploadZone({ accept, onFile, onHover }) {
+export default function UploadZone({ accept, onFile, onFiles, onHover, multiple = false }) {
   const inputId = useId();
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
 
   const acceptLabel = accept.map((type) => MIME_LABELS[type] || type).join(" · ");
 
+  // Tools that accept a set (Image to PDF) pass onFiles; single-image tools
+  // take the first image and ignore the rest.
   const handleFiles = useCallback(
     (list) => {
+      if (onFiles) {
+        const images = Array.from(list || []).filter((f) => f.type.startsWith("image/"));
+        if (images.length) onFiles(images);
+        return;
+      }
       const file = firstImageFrom(list);
       if (file) onFile(file);
     },
-    [onFile],
+    [onFile, onFiles],
   );
 
   // Screenshot tools put images straight on the clipboard, which makes paste
   // the fastest path for the most common case.
   useEffect(() => {
     const onPaste = (event) => {
-      const file = firstImageFrom(event.clipboardData?.files);
-      if (file) {
-        event.preventDefault();
-        onFile(file);
-      }
+      const files = event.clipboardData?.files;
+      if (!files?.length) return;
+      if (!firstImageFrom(files)) return;
+      event.preventDefault();
+      handleFiles(files);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [onFile]);
+  }, [handleFiles]);
 
   return (
     <label
@@ -70,6 +77,7 @@ export default function UploadZone({ accept, onFile, onHover }) {
         id={inputId}
         type="file"
         accept={accept.join(",")}
+        multiple={multiple}
         className="sr-only"
         onChange={(e) => {
           handleFiles(e.target.files);
@@ -92,10 +100,12 @@ export default function UploadZone({ accept, onFile, onHover }) {
       </svg>
 
       <span className="mt-4 text-xl font-semibold tracking-tight text-ink">
-        Drop an image here
+        {multiple ? "Drop your images here" : "Drop an image here"}
       </span>
       <span className="mt-1.5 text-sm text-muted">
-        or <span className="underline underline-offset-4">choose a file</span>, or paste
+        or <span className="underline underline-offset-4">
+          {multiple ? "choose files" : "choose a file"}
+        </span>, or paste
       </span>
       <span className="mt-5 text-xs text-subtle">{acceptLabel} · up to 50 MB</span>
     </label>

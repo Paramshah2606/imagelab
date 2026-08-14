@@ -1,5 +1,5 @@
 /**
- * Client-side entry point for compression.
+ * Client-side entry point for every image operation.
  *
  * Prefers a Web Worker (main thread stays free for the UI) and falls back to
  * in-page processing when workers or OffscreenCanvas aren't available, or when
@@ -82,16 +82,16 @@ function runInWorker(file, options, onProgress) {
 }
 
 async function runOnMainThread(file, options, onProgress) {
-  const { compressImage } = await import("./engine");
-  const result = await compressImage(file, options, onProgress);
+  const { processImage } = await import("./engine");
+  const result = await processImage(file, options, onProgress);
   return { ...result, engine: "main" };
 }
 
 /**
- * Compress a file. Resolves with the engine result plus which path ran it.
+ * Run an image job. Resolves with the engine result plus which path ran it.
  * Falls back to the main thread transparently if the worker can't be used.
  */
-export async function runCompression(file, options, onProgress) {
+export async function processFile(file, options, onProgress) {
   if (!workerUnavailable && canUseWorker()) {
     try {
       return await runInWorker(file, options, onProgress);

@@ -32,6 +32,18 @@ const TOOL_UIS = {
     ssr: false,
     loading: Placeholder,
   }),
+  resizer: dynamic(() => import("@/components/resizer/ResizerTool"), {
+    ssr: false,
+    loading: Placeholder,
+  }),
+  cropper: dynamic(() => import("@/components/cropper/CropperTool"), {
+    ssr: false,
+    loading: Placeholder,
+  }),
+  pdf: dynamic(() => import("@/components/pdf/PdfTool"), {
+    ssr: false,
+    loading: Placeholder,
+  }),
 };
 
 export default function ToolMount({ ui, toolSlug }) {

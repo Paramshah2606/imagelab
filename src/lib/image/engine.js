@@ -173,23 +173,56 @@ const MAX_DOWNSCALE_ATTEMPTS = 4;
 const MIN_SAVING_RATIO = 0.03;
 
 /**
- * Compress a single image.
+ * Modes where getting smaller is the whole point, so a result that isn't
+ * meaningfully smaller is treated as a failure. Converting, resizing and
+ * cropping are asked for on their own merits — a larger file is a legitimate
+ * outcome there and is simply reported.
+ */
+const SIZE_DRIVEN_MODES = new Set(["quality", "target"]);
+
+/** Copy a crop region out of the source at full resolution. */
+function extractRegion(bitmap, crop) {
+  const width = Math.max(1, Math.round(crop.width));
+  const height = Math.max(1, Math.round(crop.height));
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(
+    bitmap,
+    Math.round(crop.x),
+    Math.round(crop.y),
+    width,
+    height,
+    0,
+    0,
+    width,
+    height,
+  );
+  return { canvas, width, height };
+}
+
+/**
+ * Process a single image: compress, convert, resize, crop, or any combination.
  *
  * options:
- *   outputType    - 'image/jpeg' | 'image/webp' | 'image/png'
- *   quality       - 0..1, used when mode is 'quality' and the format is lossy
- *   maxWidth/maxHeight - optional bounds, never upscales
- *   mode          - 'quality' (default) | 'target'
- *   targetBytes   - required when mode is 'target'
+ *   outputType     - 'image/jpeg' | 'image/webp' | 'image/png'
+ *   quality        - 0..1, applied to lossy formats
+ *   mode           - 'quality' (default) | 'target' | 'convert' | 'resize' | 'crop'
+ *   targetBytes    - required when mode is 'target'
+ *   maxWidth/maxHeight  - bounds to fit within, never upscales
+ *   exactWidth/exactHeight - explicit output size, overrides the bounds
+ *   crop           - { x, y, width, height } in source pixels, applied first
  *
  * onProgress receives 0..1 and is best-effort only.
  */
-export async function compressImage(file, options = {}, onProgress) {
+export async function processImage(file, options = {}, onProgress) {
   const {
     outputType = file.type,
     quality = 0.75,
     maxWidth = 0,
     maxHeight = 0,
+    exactWidth = 0,
+    exactHeight = 0,
+    crop = null,
     mode = "quality",
     targetBytes = 0,
   } = options;
@@ -207,14 +240,23 @@ export async function compressImage(file, options = {}, onProgress) {
 
   try {
     const source = { width: bitmap.width, height: bitmap.height };
-    const target = fitWithin(source.width, source.height, maxWidth, maxHeight);
     const background = outputType === "image/jpeg" ? "#ffffff" : null;
+
+    // Crop first, so every later measurement is of the region being kept.
+    const region = crop
+      ? extractRegion(bitmap, crop)
+      : { canvas: bitmap, width: source.width, height: source.height };
+
+    const target =
+      exactWidth > 0 && exactHeight > 0
+        ? { width: Math.round(exactWidth), height: Math.round(exactHeight) }
+        : fitWithin(region.width, region.height, maxWidth, maxHeight);
 
     report(0.2);
     const { canvas } = drawScaled(
-      bitmap,
-      source.width,
-      source.height,
+      region.canvas,
+      region.width,
+      region.height,
       target.width,
       target.height,
       background,
@@ -226,12 +268,8 @@ export async function compressImage(file, options = {}, onProgress) {
 
     report(0.35);
 
-    /**
-     * Hard ceiling on the output. Handing back a file bigger than the one the
-     * user gave us is never a useful answer, so the original's size is always
-     * an upper bound — in target mode too, where a generous target could
-     * otherwise "succeed" with a file larger than the source.
-     */
+    const sizeDriven = SIZE_DRIVEN_MODES.has(mode);
+
     // A size budget only applies in target mode. Callers may pass targetBytes
     // in either mode, so this must be gated on the mode rather than on the
     // value being present.
@@ -239,31 +277,28 @@ export async function compressImage(file, options = {}, onProgress) {
 
     const ceiling = Math.min(
       budget,
-      // One byte under the original. The search maximises size within the
-      // ceiling, so an inclusive bound here would let it settle on a result
-      // exactly equal to the source — which the guard below would then throw
-      // away, losing the genuinely smaller candidate it had already found.
-      file.size - 1,
+      // One byte under the original, but only where shrinking is the goal. The
+      // search maximises size within the ceiling, so an inclusive bound would
+      // let it settle on a result exactly equal to the source — which the guard
+      // below would discard along with the smaller candidate already found.
+      sizeDriven ? file.size - 1 : Infinity,
     );
 
     const result =
       mode === "target" && targetBytes > 0
-        ? await encodeToTarget(canvas, bitmap, outputType, ceiling, target, background, report)
+        ? await encodeToTarget(canvas, region, outputType, ceiling, target, background, report)
         : await encodeAtQuality(canvas, outputType, quality, target, ceiling, report);
 
     report(1);
 
     /**
-     * Single guard covering every encoding path.
-     *
-     * A result is only worth offering if it is meaningfully smaller. Shaving
-     * 0.1% off a file costs a full re-encode — real, permanent quality loss —
-     * in exchange for nothing, so anything under the threshold is reported as
-     * "can't be compressed" rather than dressed up as a saving.
+     * A size-driven result is only worth offering if it is meaningfully
+     * smaller. Shaving 0.1% off a file costs a full re-encode — real,
+     * permanent quality loss — in exchange for nothing.
      */
     const worthwhile = file.size * (1 - MIN_SAVING_RATIO);
 
-    if (!result?.blob || result.blob.size > worthwhile) {
+    if (!result?.blob || (sizeDriven && result.blob.size > worthwhile)) {
       return {
         blob: null,
         cannotCompress: true,
@@ -292,6 +327,9 @@ export async function compressImage(file, options = {}, onProgress) {
       // True when the requested quality would have produced a bigger file and
       // the engine had to come down to stay under the original.
       qualityCapped: Boolean(result.autoAdjusted),
+      // Legitimate when converting or resizing; the UI mentions it rather than
+      // treating it as a failure.
+      largerThanOriginal: result.blob.size > file.size,
       flattenedTransparency: willFlatten,
     };
   } finally {
@@ -382,10 +420,10 @@ async function encodeAtQuality(canvas, outputType, quality, target, ceiling, rep
  * facing an upload limit actually want. Only when the whole quality range
  * overshoots does it start reducing pixels.
  */
-async function encodeToTarget(canvas, bitmap, outputType, targetBytes, target, background, report) {
+async function encodeToTarget(canvas, region, outputType, targetBytes, target, background, report) {
   if (!isLossy(outputType)) {
     // PNG has no quality dial, so dimensions are the only lever.
-    return shrinkToTarget(bitmap, outputType, targetBytes, target, background, report);
+    return shrinkToTarget(region, outputType, targetBytes, target, background, report);
   }
 
   const best = await searchQuality(canvas, outputType, targetBytes, (fraction) =>
@@ -394,7 +432,7 @@ async function encodeToTarget(canvas, bitmap, outputType, targetBytes, target, b
 
   if (best) return { ...best, width: target.width, height: target.height };
 
-  return shrinkToTarget(bitmap, outputType, targetBytes, target, background, report);
+  return shrinkToTarget(region, outputType, targetBytes, target, background, report);
 }
 
 /**
@@ -405,7 +443,7 @@ async function encodeToTarget(canvas, bitmap, outputType, targetBytes, target, b
  * encode, there is usually room to put quality back, and a 20 KB result that
  * looks like 20 KB beats a 12 KB one that didn't have to.
  */
-async function shrinkToTarget(bitmap, outputType, targetBytes, target, background, report) {
+async function shrinkToTarget(region, outputType, targetBytes, target, background, report) {
   const lossy = isLossy(outputType);
   let width = target.width;
   let height = target.height;
@@ -415,7 +453,8 @@ async function shrinkToTarget(bitmap, outputType, targetBytes, target, backgroun
     width = Math.max(16, Math.round(width * 0.75));
     height = Math.max(16, Math.round(height * 0.75));
 
-    const { canvas } = drawScaled(bitmap, bitmap.width, bitmap.height, width, height, background);
+    // Always redraw from the region, so a crop is preserved across attempts.
+    const { canvas } = drawScaled(region.canvas, region.width, region.height, width, height, background);
 
     if (lossy) {
       const best = await searchQuality(canvas, outputType, targetBytes);

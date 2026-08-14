@@ -10,9 +10,28 @@ import imageCompressor from "./image-compressor";
 import compressJpg from "./compress-jpg";
 import compressPng from "./compress-png";
 import compressToTarget from "./compress-image-to-100kb";
+import jpgToWebp from "./jpg-to-webp";
+import pngToWebp from "./png-to-webp";
+import webpToJpg from "./webp-to-jpg";
+import imageConverter from "./image-converter";
+import imageResizer from "./image-resizer";
+import imageCropper from "./image-cropper";
+import imageToPdf from "./image-to-pdf";
 import planned from "./planned";
 
-const configured = [imageCompressor, compressJpg, compressPng, compressToTarget];
+const configured = [
+  imageCompressor,
+  compressToTarget,
+  compressJpg,
+  compressPng,
+  imageResizer,
+  imageConverter,
+  jpgToWebp,
+  pngToWebp,
+  webpToJpg,
+  imageCropper,
+  imageToPdf,
+];
 
 export const TOOLS_BASE_PATH = "/tools";
 

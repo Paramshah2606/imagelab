@@ -23,24 +23,31 @@ There is no image-processing dependency. Decoding, scaling and encoding all use
 platform APIs — `createImageBitmap` and Canvas/OffscreenCanvas — which keeps the
 download small and means the tool is limited only by what the browser can do.
 
-- `src/lib/image/engine.js` — the algorithm. Environment-agnostic, so the same
-  code runs in a worker and on the main thread.
+- `src/lib/image/engine.js` — `processImage` handles every operation: compress,
+  convert, resize and crop. Environment-agnostic, so the same code runs in a
+  worker and on the main thread.
 - `src/lib/image/compress.worker.js` — worker wrapper.
-- `src/lib/image/client.js` — picks the worker path, falls back to in-page
-  processing when workers or OffscreenCanvas aren't available.
+- `src/lib/image/client.js` — `processFile` picks the worker path and falls back
+  to in-page processing when workers or OffscreenCanvas aren't available.
+- `src/lib/pdf/build.js` — a small PDF writer. PDF carries JPEG verbatim through
+  the DCTDecode filter, so building a photo PDF needs no library: just the
+  object graph, an xref table and the JPEG bytes as image streams.
 
 Nothing in that folder is in the initial bundle. It is dynamically imported when
 a file is selected (and preloaded on hover over the drop zone).
 
 Details worth knowing:
 
-- **The output is never larger than the input, and never trivially smaller.**
+- **Where shrinking is the goal, output is never larger than the input, and
+  never trivially smaller.** This applies to the `quality` and `target` modes.
+  Converting, resizing and cropping are asked for on their own merits, so a
+  larger file is a legitimate result there and is simply reported.
   Re-encoding a small, already-optimised file can genuinely produce a bigger
-  one. Every path is capped at one byte under the original, and a result that
-  saves less than `MIN_SAVING_RATIO` (3%) is rejected outright — shaving 0.1%
-  costs a full re-encode of real quality for nothing. When nothing worthwhile
-  is possible the UI says so plainly and disables the download instead of
-  handing back a worse file.
+  one. Size-driven paths are capped at one byte under the original, and a result
+  that saves less than `MIN_SAVING_RATIO` (3%) is rejected outright — shaving
+  0.1% costs a full re-encode of real quality for nothing. When nothing
+  worthwhile is possible the UI says so plainly and disables the download
+  instead of handing back a worse file.
 - A size budget only applies in target mode. Callers pass `targetBytes` in both
   modes, so the ceiling is gated on `mode`, not on the value being present.
 - The quality search maximises size *within* the ceiling, so the ceiling must be
@@ -101,6 +108,13 @@ Tools are data. `src/lib/tools/` holds one configuration file per tool and an
 3. If it needs an interface that doesn't exist yet, add one entry to `TOOL_UIS`
    in `src/components/tool/ToolMount.js`.
 
+Most tools need no new UI at all. `CompressorTool` covers compression,
+target-size and format conversion — the four converters are configuration only.
+When a tool does need its own interface, `useImageJob` owns selection,
+validation, decoding, job superseding, object URLs and download, and `ToolShell`
+owns the frame, so a new tool is a settings panel rather than another copy of
+that logic. `ResizerTool` and `CropperTool` are both built that way.
+
 Setting `status: "live"` is what publishes it. The route, the sitemap entry, the
 navigation, the footer, the breadcrumbs, the structured data and the internal
 links from other tools all derive from the registry.
@@ -124,6 +138,9 @@ different, not when it's the same page with a keyword swapped.
   JSON-LD, generated from the same configuration that renders the visible page,
   so the markup can't describe content that isn't there.
 - `src/app/sitemap.js` / `src/app/robots.js` — generated from the registry.
+- `src/app/opengraph-image.js` and `src/app/tools/[slug]/opengraph-image.js` —
+  per-tool social cards, rendered at build time from the shared template in
+  `src/lib/seo/og-template.js`.
 
 ## Analytics
 

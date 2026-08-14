@@ -56,6 +56,7 @@ export default function ResultPanel({
   result,
   resultUrl,
   busy,
+  resultLabel = "Compressed",
   onSwitchToWebp,
   canSuggestWebp,
 }) {
@@ -63,6 +64,8 @@ export default function ResultPanel({
 
   const blocked = result?.cannotCompress;
   const reduction = result?.size ? reductionPercent(original.size, result.size) : null;
+  // Legitimate when converting or resizing — the point wasn't a smaller file.
+  const grew = Boolean(result?.largerThanOriginal);
 
   return (
     <div className="min-w-0">
@@ -88,7 +91,7 @@ export default function ResultPanel({
             sub={`${mimeLabel(original.type)} · ${formatDimensions(original.width, original.height)}`}
           />
           <Metric
-            label="Compressed"
+            label={resultLabel}
             value={result ? formatBytes(result.size) : "—"}
             sub={
               result
@@ -97,10 +100,20 @@ export default function ResultPanel({
             }
           />
           <Metric
-            label="Saved"
-            emphasis
-            value={reduction === null ? "—" : formatPercent(reduction, reduction >= 10 ? 0 : 1)}
-            sub={result ? `${formatBytes(original.size - result.size)} smaller` : " "}
+            label={grew ? "Change" : "Saved"}
+            emphasis={!grew}
+            value={
+              reduction === null
+                ? "—"
+                : grew
+                  ? `+${formatPercent(Math.abs(reduction), 0)}`
+                  : formatPercent(reduction, reduction >= 10 ? 0 : 1)
+            }
+            sub={
+              result
+                ? `${formatBytes(Math.abs(original.size - result.size))} ${grew ? "larger" : "smaller"}`
+                : " "
+            }
           />
         </div>
       )}
@@ -114,6 +127,13 @@ export default function ResultPanel({
               ? `Reduced from ${formatBytes(original.size)} to ${formatBytes(result.size)}, ${formatPercent(reduction)} smaller.`
               : ""}
       </p>
+
+      {grew && (
+        <Notice title="This output is larger than your original">
+          That happens when the source was already efficiently encoded. Lower the
+          quality if size matters more than the format change.
+        </Notice>
+      )}
 
       {result?.qualityCapped && (
         <Notice title="Quality capped to keep the file smaller">
