@@ -1,69 +1,76 @@
-import Image from "next/image";
+import Link from "next/link";
+import Container from "@/components/layout/Container";
+import ToolList from "@/components/tool/ToolList";
+import { buildMetadata } from "@/lib/seo/metadata";
+import { ALL_TOOLS, LIVE_TOOLS, TOOLS_BASE_PATH, toolPath } from "@/lib/tools";
 
-export default function Home() {
+export const metadata = buildMetadata({
+  title: "Free Image Tools That Run in Your Browser",
+  description:
+    "Compress, resize and convert images without uploading them. ImageLab works on your own device — free, fast, no account.",
+  path: "/",
+});
+
+const FACTS = [
+  ["Nothing uploaded", "Files are read and written by your browser."],
+  ["No waiting", "No upload, no queue, no round trip."],
+  ["No account", "No limits, no watermarks, no sign-up."],
+];
+
+export default function HomePage() {
+  const flagship = LIVE_TOOLS[0];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <main>
+      <Container className="pt-16 pb-14 sm:pt-20 sm:pb-16">
+        <h1 className="max-w-3xl text-[2.5rem] font-semibold leading-[1.03] tracking-tight text-ink sm:text-6xl lg:text-7xl">
+          Image tools that never see your files.
+        </h1>
+
+        <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
+          Compress, resize and convert in your browser. Your images stay on your
+          device — there is nothing to upload and nothing to wait for.
+        </p>
+
+        <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Link
+            href={toolPath(flagship.slug)}
+            className="rounded-lg bg-solid px-5 py-3 text-sm font-semibold text-solid-fg transition-colors hover:bg-solid-hover"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            Compress an image
+          </Link>
+          <Link
+            href={TOOLS_BASE_PATH}
+            className="text-sm font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink"
           >
-            Documentation
-          </a>
+            Browse all tools
+          </Link>
         </div>
-      </main>
-    </div>
+      </Container>
+
+      <Container>
+        <dl className="grid divide-y divide-line rounded-xl border border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {FACTS.map(([term, description]) => (
+            <div key={term} className="px-5 py-4">
+              <dt className="text-sm font-medium text-ink">{term}</dt>
+              <dd className="mt-0.5 text-sm text-muted">{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </Container>
+
+      <Container className="py-16 sm:py-20">
+        <div className="flex items-baseline justify-between gap-4 pb-4">
+          <h2 className="text-[13px] font-medium uppercase tracking-wider text-subtle">
+            Tools
+          </h2>
+          <span className="text-[13px] text-subtle tabular">
+            {LIVE_TOOLS.length} available
+          </span>
+        </div>
+
+        <ToolList tools={ALL_TOOLS} />
+      </Container>
+    </main>
   );
 }
