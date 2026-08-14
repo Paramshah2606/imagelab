@@ -40,6 +40,9 @@ export const metadata = {
     card: "summary_large_image",
     site: SITE.twitter,
   },
+  verification: {
+    google: "MLpCV1yUFupl8FE9jxjOT6RoBJhIoWNApQZep2_OMBY",
+  },
 };
 
 export const viewport = {
